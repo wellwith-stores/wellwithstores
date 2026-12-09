@@ -1040,7 +1040,7 @@ function ensureProfiles(){let ch=0;const mk=(k,name,pre)=>{if(!ST[k]){ST[k]={nam
 const PVH=()=>g('pvh','')||hh('TICSOUTH');const pvOK=()=>ADM||(!!CUR&&g('pvu','')===CUR);
 function pvUnlock(){const v=$('pvcode').value.trim();$('pvcode').value='';if(v&&v===v.toUpperCase()&&hh(v.replace(/\s+/g,''))===PVH()){LS.setItem('pvu',CUR);calc();toast('Profit details and the Google Sheet link are shown until you log out.','ok')}else toast('Wrong code.','bad')}
 const LMIN=()=>Math.max(0,+g('loymin','30')||0);
-const MINP=()=>Math.max(0,+g('minp','100')||0);let FBUD=0;
+const MINP=()=>Math.max(0,+g('minp','100')||0);const MINREV=1000; /* the profit-minus-points rule applies only to bills of ₹1,000 or more */let FBUD=0;
 const find=n=>CAT.find(c=>c.n.toLowerCase()==String(n||'').trim().toLowerCase());
 const lim=n=>{const c=find(n);return c?Math.ceil(c.rp*100)/100:0};
 const maxD=n=>{const c=find(n);return c&&c.mrp?Math.floor((1-lim(n)/c.mrp)*10000)/100:0};
@@ -1133,8 +1133,8 @@ function calc(){if(!CUR)return;saveDraft();const W=[],o=ST[CUR]||{};
  it.forEach(r=>{r.net=r.s*r.q*f;r.tax=r.net/(1+r.g/100);sp+=r.net;spx+=r.tax;const c=find(r.n);if(!c)miss=1;const D=c?c.dp:0;dp+=D*r.q;dpx+=D*r.q/(1+r.g/100)});
  const mob0=($('ccon').value||'').replace(/\D/g,'').slice(-10),willR=loyReady()&&mob0.length==10&&LOY.mobile==mob0&&LOY.bal>=LMIN()&&LOY.bal>0&&LOY.use&&sp>0;
  const Epre=(loyReady()&&mob0.length==10&&!willR&&sp>0)?Math.round(sp)/100:0,disc=ex>0||it.some(r=>r.m&&r.s<r.m-0.004);
- if(disc&&spx-dpx-Epre<MIN-0.005){W.push('Discount not allowed on this bill. Reduce the discount.');BAD=1}
- let bud=spx-dpx-MIN-Epre;
+ const BIG=sp>=MINREV-0.005;if(BIG&&disc&&spx-dpx-Epre<MIN-0.005){W.push('Discount not allowed on this bill. Reduce the discount.');BAD=1}
+ let bud=spx-dpx-MIN-(BIG?Epre:0);
  fr.forEach(r=>{const c=find(r.n);if(!c){miss=1;return}const u=c.dp/(1+c.gst/100),mx=u>0?Math.max(Math.floor((bud+0.005)/u),0):r.q;
   if(r.q>mx){W.push(mx?`Only ${mx} × ${short(r.n)} can be given free on this bill`:`Free gift not allowed on this bill`);r.q=mx;FREES[r.i].q=mx;const el=document.querySelector(`[data-fq="${r.i}"]`);if(el)el.value=mx||''}bud-=u*r.q;dp+=c.dp*r.q;dpx+=u*r.q});
  fr=fr.filter(r=>r.q>0);FBUD=Math.max(bud,0);
@@ -1143,13 +1143,13 @@ function calc(){if(!CUR)return;saveDraft();const W=[],o=ST[CUR]||{};
  const g2=sp?(sp-R)/sp:1;sp=0;spx=0;const tx={};
  it.forEach(r=>{r.net*=g2;r.tax=r.net/(1+r.g/100);sp+=r.net;spx+=r.tax;(tx[r.g]=tx[r.g]||{t:0,x:0}).t+=r.tax;tx[r.g].x+=r.net-r.tax});
  $('warn').innerHTML=[...new Set(W)].map(x=>'⚠ '+esc(x)).join('<br>');
- const E=(loyOn&&R==0&&sp>0)?Math.max(0,Math.min(Math.round(sp)/100,Math.floor((spx-dpx-MIN)*100)/100)):0, /* points earned never push this bill below the minimum profit */nb=(loyOn&&LOY.mobile==mob&&LOY.bal!=null)?Math.round((LOY.bal-R+E)*100)/100:null;
+ const E=(loyOn&&R==0&&sp>0)?(BIG?Math.max(0,Math.min(Math.round(sp)/100,Math.floor((spx-dpx-MIN)*100)/100)):Math.round(sp)/100):0, /* points earned never push this bill below the minimum profit */nb=(loyOn&&LOY.mobile==mob&&LOY.bal!=null)?Math.round((LOY.bal-R+E)*100)/100:null;
  const profit=spx-dpx,profitN=sp-dp,gst=sp-spx;
  T={sp,spx,dp,dpx,profit,profitN,gst,mob:loyOn?mob:'',loyR:R,loyE:E,nb,frees:fr.map(r=>short(r.n)+(r.q>1?' × '+r.q:'')),items:[...it.map(r=>({n:r.n,q:r.q,t:'PAID',a:r.net})),...fr.map(r=>({n:r.n,q:r.q,t:'FREE',a:0}))],
   prod:it.map(r=>`${r.n} x${r.q}`).join('; ')+(fr.length?' | FREE: '+fr.map(r=>`${r.n} x${r.q}`).join('; '):'')};
  LINES.forEach((r,i)=>{const a=document.querySelector(`[data-amt="${i}"]`);if(a){const l=lim(r.n);a.textContent=nf(((l&&r.s<l)?r.m:r.s)*r.q)}});
  $('gt').textContent=fm(sp);document.querySelectorAll('.bact').forEach(b=>b.hidden=!!BAD);$('blkmsg').hidden=!BAD;$('inv').style.opacity=BAD?'.35':'';
- $('pvlock').hidden=pvOK();$('pv').hidden=!pvOK();$('pv').innerHTML=!pvOK()?'':`SP (incl GST): <b>${fm(sp)}</b> · SP (excl GST): <b>${fm(spx)}</b><br>Cost at distributor price (incl GST): <b>${fm(dp)}</b> · excl GST: <b>${fm(dpx)}</b> <span class="mu">(free items included)</span><br>Discounts and free gifts: allowed only while profit after tax minus the points earned on this bill stays at ₹${nf(MIN)} or more · available for gifts now: <b>${fm(FBUD)}</b> <span class="mu">(cost, excl GST)</span><br>Profit: <b style="color:${profitN<0?'#b42318':'#2f6b2a'}">${fm(profitN)}</b> · GST: <b>${fm(gst)}</b> · Profit (after tax): <b style="color:${profit<0?'#b42318':'#2f6b2a'}">${fm(profit)}</b>${loyOn?`<br>Loyalty: used <b>${fm(R)}</b> · earned <b>${fm(E)}</b> · Profit after tax − points earned: <b style="color:${profit-E<MIN-0.005&&!R?'#b42318':'#2f6b2a'}">${fm(profit-E)}</b>`:''}${miss?'<br><span style="color:#b42318">⚠ Some product is not in the price master: its cost is counted as 0</span>':''}`;
+ $('pvlock').hidden=pvOK();$('pv').hidden=!pvOK();$('pv').innerHTML=!pvOK()?'':`SP (incl GST): <b>${fm(sp)}</b> · SP (excl GST): <b>${fm(spx)}</b><br>Cost at distributor price (incl GST): <b>${fm(dp)}</b> · excl GST: <b>${fm(dpx)}</b> <span class="mu">(free items included)</span><br>Bills of ₹${nf(MINREV)} or more: discounts and free gifts allowed only while profit after tax minus the points earned stays at ₹${nf(MIN)} or more. Smaller bills: any discount down to the minimum price · available for gifts now: <b>${fm(FBUD)}</b> <span class="mu">(cost, excl GST)</span><br>Profit: <b style="color:${profitN<0?'#b42318':'#2f6b2a'}">${fm(profitN)}</b> · GST: <b>${fm(gst)}</b> · Profit (after tax): <b style="color:${profit<0?'#b42318':'#2f6b2a'}">${fm(profit)}</b>${loyOn?`<br>Loyalty: used <b>${fm(R)}</b> · earned <b>${fm(E)}</b> · Profit after tax − points earned: <b style="color:${BIG&&profit-E<MIN-0.005&&!R?'#b42318':'#2f6b2a'}">${fm(profit-E)}</b>`:''}${miss?'<br><span style="color:#b42318">⚠ Some product is not in the price master: its cost is counted as 0</span>':''}`;
  loyUI();
  const dd=($('date').value||iso()).split('-').reverse().join('/'),lg=o.logo||'',sz=$('psz').value,sh=esc(o.name||'Shop Name'),ad=esc(o.addr),ph=esc(o.phone),gs=esc(o.gstin),cn=esc($('cname').value),bn=esc($('bno').value),of=$('offer').value?'<div class="s">'+esc($('offer').value)+'</div>':'';
  const row=(a,b,bo)=>`<div class="rr${bo?' b':''}"><span>${a}</span><span>${b}</span></div>`;
